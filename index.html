@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Lähemale</title>
 <style>
-:root{--page:#161a2b;--card:#aebbe6;--ink:#141829;--text:#eef0fa;--serif:"Bodoni 72","Bodoni MT",Didot,"Playfair Display",Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+:root{--page:#161a2b;--card:#aebbe6;--ink:#141829;--text:#eef0fa;--sun:#f3f5ff;--serif:"Bodoni 72","Bodoni MT",Didot,"Playfair Display",Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 *{box-sizing:border-box;margin:0}
 html{background:var(--page);transition:background 1.4s}
 body{min-height:100dvh;color:var(--text);font:17px/1.5 var(--sans)}
@@ -37,16 +37,28 @@ summary{cursor:pointer;padding:8px 0}
 .card.up{transform:rotateY(180deg);cursor:default}
 .side{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:20px;overflow:hidden;background:var(--card);color:var(--ink);transition:background 1.4s;display:flex;flex-direction:column;min-width:0}
 .front{transform:rotateY(180deg);padding:24px;gap:16px}
-.front p{font:400 clamp(23px,7vw,31px)/1.28 var(--serif);margin:auto 0;overflow-wrap:anywhere;max-height:100%;overflow:auto}
+.front p{font:400 clamp(23px,7vw,31px)/1.28 var(--serif);margin:auto 0;overflow-wrap:anywhere;min-height:0;overflow:auto}
 .who{font-weight:600}
 .back{position:relative}
-.back svg,.rings svg{width:100%;height:100%;display:block}
+.back svg,.view svg{width:100%;height:100%;display:block}
 .back span{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--card);padding:6px 14px;border-radius:99px;font-weight:600;white-space:nowrap}
-.rings{height:260px;color:var(--card)}
-svg g{fill:none;stroke:currentColor;stroke-width:1.3;transition:transform 1.6s cubic-bezier(.5,0,.2,1)}
-.timer{background:none;color:var(--ink);border-color:currentColor;font-variant-numeric:tabular-nums}
+.view{height:260px;border-radius:20px;overflow:hidden;background:var(--card);transition:background 1.4s}
+.view svg *,.back svg *{transition:transform 1.6s cubic-bezier(.5,0,.2,1),fill 1.4s}
+.sun{fill:var(--sun)}
+.dune{fill:color-mix(in srgb,var(--card),var(--page) var(--mix))}
+button.timer{background:none;color:var(--ink);padding:0;min-height:0;align-self:center;display:grid;justify-items:center;gap:2px;flex:none;border-radius:16px}
+.timer svg{width:104px;height:156px;display:block}
+.timer.turn svg{transform:rotate(180deg);transition:transform .7s cubic-bezier(.5,0,.2,1)}
+.timer .glass{fill:color-mix(in srgb,var(--ink) 8%,transparent);stroke:currentColor;stroke-width:2.5}
+.timer .cap{stroke:currentColor;stroke-width:6;stroke-linecap:round}
+.timer .sand{fill:currentColor}
+.timer .stream{stroke:currentColor;stroke-width:2.2;stroke-dasharray:5 1.5;visibility:hidden}
+.timer.run .stream{visibility:visible;animation:pour .25s linear infinite}
+@keyframes pour{to{stroke-dashoffset:-6.5}}
+.timer b{font:400 30px/1.1 var(--serif);font-variant-numeric:tabular-nums}
+.timer small{font-size:15px;font-weight:500}
 button.yes{outline:3px solid var(--text);outline-offset:3px}
-@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important;animation:none!important}}
 </style>
 </head>
 <body>
@@ -55,11 +67,11 @@ button.yes{outline:3px solid var(--text);outline-offset:3px}
 "use strict";
 /* ---------- Seaded ---------- */
 const OFFER_AFTER = 7;      // mitme tehtud kaardi järel pakutakse järgmist taset
-const PALETTES = [          // leht, kaart, tekst kaardil; jaotatakse tasemete vahel
-  ["#161a2b","#aebbe6","#141829"],
-  ["#231529","#dfa9c6","#2a1026"],
-  ["#2b0f17","#ea6a50","#240509"],
-  ["#1d0508","#96142a","#fff0ea"],
+const PALETTES = [          // leht, kaart, tekst kaardil, päike; jaotatakse tasemete vahel
+  ["#161a2b","#aebbe6","#141829","#f3f5ff"],
+  ["#231529","#dfa9c6","#2a1026","#ffe9e2"],
+  ["#2b0f17","#ea6a50","#240509","#ffd596"],
+  ["#1d0508","#96142a","#fff0ea","#ff9a5c"],
 ];
 const SAMPLE = `tase;tegevus;aeg;kes
 1;Räägi oma lemmikmälestusest teist kahest.;;kordamööda
@@ -132,25 +144,56 @@ function fillDeck(){
 }
 function enter(li){S.li=li;S.since=0;S.empty=false;fillDeck();draw();}
 function draw(){
-  S.up=false;S.card=null;
+  S.up=false;S.card=null;clearTimer();
   if(S.deck.length){S.card=S.deck.pop();S.screen="play";}
   else{S.empty=true;if(S.li<S.levels.length-1)offer();else S.screen="end";}
 }
-function offer(){S.votes=[false,false];S.screen="offer";}
+function offer(){clearTimer();S.votes=[false,false];S.screen="offer";}
 
 /* ---------- Taimer ---------- */
-let tick=null,left=0,audio=null;
-function stopTimer(){clearInterval(tick);tick=null;left=0;}
-function toggleTimer(btn,total){
-  if(tick){clearInterval(tick);tick=null;btn.textContent=`Jätka ${clock(left)}`;return;}
+let tick=null,left=0,audio=null; // left: järelejäänud millisekundid, 0 = käivitamata
+function haltTimer(){clearInterval(tick);tick=null;}
+function clearTimer(){haltTimer();left=0;}
+function hourglass(){
+  return `<button class="timer" data-do="timer"><svg viewBox="0 0 120 180" aria-hidden="true">
+    <clipPath id="bulb"><path d="${GLASS}"/></clipPath><path class="glass" d="${GLASS}"/>
+    <g clip-path="url(#bulb)"><path class="sand top"/><path class="sand low"/><line class="stream" x1="60" x2="60" y1="86"/></g>
+    <path class="cap" d="M16 10H104M16 170H104"/></svg><b></b><small></small></button>`;
+}
+const GLASS="M23 12C23 58 56 72 57 90C56 108 23 122 23 168H97C97 122 64 108 63 90C64 72 97 58 97 12Z";
+function setGlass(b,part,secs,state){ // part: kui suur osa liivast on alla voolanud (0–1)
+  const y=90-60*Math.sqrt(1-part),dip=Math.min(9,part*60)*Math.sqrt(1-part);
+  const h=78*(1-Math.sqrt(1-.6*part)),peak=22*Math.min(1,part*3),low=168-h;
+  b.querySelector(".top").setAttribute("d",part<1?`M0 ${y}Q60 ${y+dip*2} 120 ${y}V90H0Z`:"");
+  b.querySelector(".low").setAttribute("d",part>0?`M0 ${low+peak/2}Q60 ${low-peak} 120 ${low+peak/2}V170H0Z`:"");
+  b.querySelector(".stream").setAttribute("y2",low-peak/4);
+  b.classList.toggle("run",state==="run");
+  b.querySelector("b").textContent=clock(secs);
+  b.querySelector("small").textContent={idle:"Puuduta, et alustada",run:"Puuduta, et peatada",hold:"Peatatud. Puuduta, et jätkata",over:"Aeg täis. Puuduta, et korrata"}[state];
+  b.dataset.state=state;
+}
+function readyGlass(){
+  const b=app.querySelector(".timer");if(!b)return;
+  const t=S.cards[S.card].time;
+  if(left)setGlass(b,1-left/(t*1000),Math.ceil(left/1000),"hold");else setGlass(b,0,t,"idle");
+}
+function toggleTimer(b,total){
+  if(b.classList.contains("turn"))return;
+  if(tick){haltTimer();setGlass(b,1-left/(total*1000),Math.ceil(left/1000),"hold");return;}
   try{audio=audio||new AudioContext();audio.resume();}catch{}
-  const end=Date.now()+(left||total)*1000;
+  if(b.dataset.state==="over"){ // kell pööratakse ümber ja liiv hakkab uuesti voolama
+    b.classList.add("turn");
+    setTimeout(()=>{b.classList.remove("turn");if(b.isConnected)runTimer(b,total);},720);
+  }else runTimer(b,total);
+}
+function runTimer(b,total){
+  const end=Date.now()+(left||total*1000);
   const show=()=>{
-    left=Math.max(0,Math.ceil((end-Date.now())/1000));
-    btn.textContent=left?`Peata ${clock(left)}`:"Aeg täis. Uuesti?";
-    if(!left){stopTimer();chime();}
+    left=Math.max(0,end-Date.now());
+    if(left)setGlass(b,1-left/(total*1000),Math.ceil(left/1000),"run");
+    else{clearTimer();setGlass(b,1,0,"over");chime();}
   };
-  tick=setInterval(show,200);show();
+  tick=setInterval(show,50);show();
 }
 function chime(){
   try{navigator.vibrate&&navigator.vibrate(300);}catch{}
@@ -162,10 +205,15 @@ function chime(){
 }
 
 /* ---------- Vaated ---------- */
-function rings(li,w,h){ // kaks ringide süsteemi, mis tasemete kaupa lähenevad
-  const d=(1-heat(li))*Math.min(w,h)*.3+5;
-  const g=s=>`<g data-s="${s}" style="transform:translate(${s*d*.55}px,${s*d}px)">${Array.from({length:24},(_,i)=>`<circle cx="${w/2}" cy="${h/2}" r="${6+i*10}"/>`).join("")}</g>`;
-  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${g(-1)}${g(1)}</svg>`;
+const DUNES=[ // luiteharjad tagant ette: kõver, tooni tumedus, tõus viimasel tasemel
+  ["M0 262C60 214 118 216 168 246S268 284 320 236",16,34],
+  ["M0 306C52 326 120 254 192 266S292 316 320 304",34,48],
+  ["M0 338C80 286 134 350 204 348S292 304 320 326",54,60],
+  ["M0 412C70 420 132 346 212 366S302 408 320 388",76,70],
+];
+const pose=(li,k)=>k<0?`translateY(${heat(li)*116}px)`:`translateY(${-heat(li)*DUNES[k][2]}px)`;
+function dunes(li,h=460){ // päike vajub tasemete kaupa luidetele lähemale ja luited kerkivad
+  return `<svg viewBox="0 ${h<460?70:0} 320 ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><circle class="sun" data-k="-1" cx="206" cy="126" r="50" style="transform:${pose(li,-1)}"/>${DUNES.map(([d,mix],k)=>`<path class="dune" data-k="${k}" d="${d}V700H0Z" style="--mix:${mix}%;transform:${pose(li,k)}"/>`).join("")}</svg>`;
 }
 const views={
   start(){
@@ -181,14 +229,14 @@ const views={
     const c=S.cards[S.card],last=S.li===S.levels.length-1;
     return `<div class="bar"><strong>Tase ${S.levels[S.li]}</strong><button class="bare" data-do="pause">Paus</button></div>
     <div class="scene"><div class="card ${S.up?"up":""}" ${S.up?"":`role="button" tabindex="0" data-do="flip" aria-label="Pööra kaart"`}>
-      <div class="side back" ${S.up?"inert":""}>${rings(S.li,320,460)}<span>${c.both?"Koos":esc(name(S.turn))}: pööra kaart</span></div>
-      <div class="side front" ${S.up?"":"inert"}><span class="who">${c.both?"Koos":esc(name(S.turn))}</span><p>${S.up?esc(c.text):""}</p>${c.time?`<button class="timer" data-do="timer">Käivita ${clock(c.time)}</button>`:""}</div>
+      <div class="side back" ${S.up?"inert":""}>${dunes(S.li)}<span>${c.both?"Koos":esc(name(S.turn))}: pööra kaart</span></div>
+      <div class="side front" ${S.up?"":"inert"}><span class="who">${c.both?"Koos":esc(name(S.turn))}</span><p>${S.up?esc(c.text):""}</p>${c.time?hourglass():""}</div>
     </div></div>
     <div class="row"><button class="line" data-do="skip">Jäta vahele</button><button data-do="done" ${S.up?"":"disabled"}>Tehtud</button></div>
     ${last?"":`<button class="bare" data-do="offer">Järgmine tase</button>`}`;
   },
   offer(){
-    return `<div class="grow stack mid"><div class="rings">${rings(S.li,320,260)}</div><h2>Kas liigute tasemele ${S.levels[S.li+1]}?</h2>
+    return `<div class="grow stack mid"><div class="view">${dunes(S.li,260)}</div><h2>Kas liigute tasemele ${S.levels[S.li+1]}?</h2>
     <p class="muted">${S.empty?"Selle taseme kaardid on läbi. ":""}Edasi saab siis, kui mõlemad vajutavad oma nime.</p></div>
     <div class="row">${[0,1].map(i=>`<button class="${S.votes[i]?"yes":"line"}" aria-pressed="${S.votes[i]}" data-do="vote" data-i="${i}">${esc(name(i))}</button>`).join("")}</div>
     <button class="bare" data-do="stay">${S.empty&&!remaining()?"Lõpetame siin":"Jääme sellele tasemele"}</button>`;
@@ -198,7 +246,7 @@ const views={
     ${S.li?`<button class="line" data-do="down">Tagasi tasemele ${S.levels[S.li-1]}</button>`:""}<button class="line" data-do="finish">Lõpeta mäng</button></div>`;
   },
   end(){
-    return `<div class="grow stack mid"><div class="rings">${rings(S.li,320,260)}</div><h2>Mäng on läbi</h2><p class="muted">Tegite koos ${plural(S.done,"kaardi","kaarti")}.</p></div>
+    return `<div class="grow stack mid"><div class="view">${dunes(S.li,260)}</div><h2>Mäng on läbi</h2><p class="muted">Tegite koos ${plural(S.done,"kaardi","kaarti")}.</p></div>
     <div class="stack"><button data-do="begin">Mängi uuesti</button><button class="line" data-do="reset">Kustuta kaardid ja nimed</button></div>`;
   }
 };
@@ -206,9 +254,9 @@ const remaining=()=>S.cards.some((c,i)=>c.level===S.levels[S.li]&&!S.skipped.inc
 
 function paint(li=S.li){
   const p=PALETTES[S.screen==="start"?0:Math.round(heat(li)*(PALETTES.length-1))],r=document.documentElement.style;
-  r.setProperty("--page",p[0]);r.setProperty("--card",p[1]);r.setProperty("--ink",p[2]);
+  r.setProperty("--page",p[0]);r.setProperty("--card",p[1]);r.setProperty("--ink",p[2]);r.setProperty("--sun",p[3]);
 }
-function render(){save();paint();app.innerHTML=views[S.screen]();}
+function render(){save();paint();app.innerHTML=views[S.screen]();readyGlass();}
 
 /* ---------- Tegevused ---------- */
 const acts={
@@ -237,9 +285,9 @@ const acts={
     const i=+b.dataset.i;S.votes[i]=!S.votes[i];render();
     if(S.votes.every(Boolean)){
       app.querySelectorAll("button").forEach(x=>x.disabled=true);
-      const next=S.li+1,d=(1-heat(next))*260*.3+5;
+      const next=S.li+1;
       app.getBoundingClientRect();paint(next);
-      app.querySelectorAll("g[data-s]").forEach(g=>{const s=+g.dataset.s;g.style.transform=`translate(${s*d*.55}px,${s*d}px)`;});
+      app.querySelectorAll("[data-k]").forEach(x=>{x.style.transform=pose(next,+x.dataset.k);});
       setTimeout(()=>{enter(next);render();},1700);
     }else app.querySelector(`[data-i="${i}"]`).focus();
     return false;
@@ -252,12 +300,12 @@ const acts={
   pause(){S.screen="pause";},
   resume(){S.screen="play";},
   down(){enter(S.li-1);},
-  finish(){S.screen="end";},
+  finish(){clearTimer();S.screen="end";},
   reset(){S=fresh();try{sessionStorage.removeItem(KEY);}catch{}}
 };
 app.addEventListener("click",e=>{
   const b=e.target.closest("[data-do]");if(!b||b.disabled)return;
-  if(b.dataset.do!=="timer")stopTimer();
+  if(b.dataset.do!=="timer")haltTimer(); // pausi ajal jääb järelejäänud aeg alles
   if(acts[b.dataset.do](b)!==false)render();
 });
 app.addEventListener("keydown",e=>{
