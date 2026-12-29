@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="et">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Lähemale</title>
+<style>
+:root{--page:#161a2b;--card:#aebbe6;--ink:#141829;--text:#eef0fa;--serif:"Bodoni 72","Bodoni MT",Didot,"Playfair Display",Georgia,serif;--sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+*{box-sizing:border-box;margin:0}
+html{background:var(--page);transition:background 1.4s}
+body{min-height:100dvh;color:var(--text);font:17px/1.5 var(--sans)}
+#app{min-height:100dvh;max-width:440px;margin:auto;display:flex;flex-direction:column;gap:20px;padding:max(20px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom))}
+h1,h2{font-family:var(--serif);font-weight:400;line-height:1.1;text-wrap:balance}
+h1{font-size:52px}h2{font-size:36px}
+.muted{opacity:.78}
+.grow{flex:1}
+.mid{justify-content:center}
+button,.file{font:600 17px/1.2 var(--sans);min-height:52px;padding:14px 20px;border-radius:12px;border:1px solid transparent;cursor:pointer;color:var(--ink);background:var(--card);text-align:center;transition:background 1.4s,opacity .2s}
+button.line,.file.line{background:none;color:var(--text);border-color:color-mix(in srgb,var(--text) 40%,transparent)}
+button.bare{background:none;color:var(--text);padding:10px 4px;min-height:44px;font-weight:500}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--text);outline-offset:3px}
+.file{display:block;position:relative}.file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.file:focus-within{outline:3px solid var(--text);outline-offset:3px}
+.row{display:flex;gap:12px}.row>*{flex:1;min-width:0}
+.stack{display:flex;flex-direction:column;gap:12px}
+label.f{display:block;font-size:15px}
+label.f input{display:block;width:100%;margin-top:6px;font:17px var(--sans);padding:13px 14px;border-radius:12px;border:1px solid color-mix(in srgb,var(--text) 40%,transparent);background:transparent;color:var(--text)}
+.bar{display:flex;justify-content:space-between;align-items:center}
+.report{border-top:1px solid color-mix(in srgb,var(--text) 30%,transparent);padding-top:14px;font-size:15px}
+.report ul{padding-left:20px;margin-top:6px;max-height:180px;overflow:auto}
+pre{font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-x:auto;padding:12px 14px;border-radius:12px;background:color-mix(in srgb,var(--text) 9%,transparent)}
+summary{cursor:pointer;padding:8px 0}
+.scene{flex:1;min-height:360px;max-height:560px;perspective:1400px;display:grid}
+.card{all:unset;box-sizing:border-box;display:grid;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.3,.7,.2,1);cursor:pointer}
+.card.up{transform:rotateY(180deg);cursor:default}
+.side{grid-area:1/1;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:20px;overflow:hidden;background:var(--card);color:var(--ink);transition:background 1.4s;display:flex;flex-direction:column;min-width:0}
+.front{transform:rotateY(180deg);padding:24px;gap:16px}
+.front p{font:400 clamp(23px,7vw,31px)/1.28 var(--serif);margin:auto 0;overflow-wrap:anywhere;max-height:100%;overflow:auto}
+.who{font-weight:600}
+.back{position:relative}
+.back svg,.rings svg{width:100%;height:100%;display:block}
+.back span{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);background:var(--card);padding:6px 14px;border-radius:99px;font-weight:600;white-space:nowrap}
+.rings{height:260px;color:var(--card)}
+svg g{fill:none;stroke:currentColor;stroke-width:1.3;transition:transform 1.6s cubic-bezier(.5,0,.2,1)}
+.timer{background:none;color:var(--ink);border-color:currentColor;font-variant-numeric:tabular-nums}
+button.yes{outline:3px solid var(--text);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*{transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+"use strict";
+/* ---------- Seaded ---------- */
+const OFFER_AFTER = 7;      // mitme tehtud kaardi järel pakutakse järgmist taset
+const PALETTES = [          // leht, kaart, tekst kaardil; jaotatakse tasemete vahel
+  ["#161a2b","#aebbe6","#141829"],
+  ["#231529","#dfa9c6","#2a1026"],
+  ["#2b0f17","#ea6a50","#240509"],
+  ["#1d0508","#96142a","#fff0ea"],
+];
+const SAMPLE = `tase;tegevus;aeg;kes
+1;Räägi oma lemmikmälestusest teist kahest.;;kordamööda
+1;Tee partnerile kompliment, mida sa pole varem öelnud.;;kordamööda
+2;Hoidke teineteisel käest ja vaadake silma.;30;koos
+2;Tantsige ühe loo ajal koos.;180;koos
+3;Kallistage, kuni hingate ühes rütmis.;60;koos
+`;
+
+/* ---------- CSV ---------- */
+function splitCsv(text){
+  const rows=[]; let row=[],cell="",q=false,line=1,start=1;
+  const endRow=()=>{row.push(cell);rows.push({line:start,cells:row});row=[];cell="";};
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){
+      if(c==='"'){ if(text[i+1]==='"'){cell+='"';i++;} else q=false; }
+      else { if(c==="\n")line++; cell+=c; }
+    } else if(c==='"'&&cell.trim()===""){cell="";q=true;}
+    else if(c===";"){row.push(cell);cell="";}
+    else if(c==="\n"){endRow();line++;start=line;}
+    else cell+=c;
+  }
+  if(cell!==""||row.length)endRow();
+  return {rows,open:q};
+}
+function parseCards(raw){
+  const {rows:all,open}=splitCsv(raw.replace(/^\uFEFF/,"").replace(/\r\n?/g,"\n"));
+  const rows=all.filter(r=>r.cells.some(c=>c.trim()));
+  const cards=[],errors=[];
+  if(!rows.length)return{cards,errors:["Fail on tühi."]};
+  const head=rows[0].cells.map(c=>c.trim().toLowerCase());
+  const missing=["tase","tegevus","aeg","kes"].filter(k=>!head.includes(k));
+  if(missing.length)return{cards,errors:[`Esimesel real puudub: ${missing.join(", ")}. Päis peab olema tase;tegevus;aeg;kes ja eraldaja semikoolon.`]};
+  if(open)errors.push("Failis on sulgemata jutumärk. Osa ridu võis seetõttu kokku sulada.");
+  for(const {line,cells} of rows.slice(1)){
+    const get=k=>(cells[head.indexOf(k)]||"").trim();
+    const bad=m=>errors.push(`Rida ${line}: ${m}`);
+    const level=get("tase"),text=get("tegevus"),time=get("aeg"),who=get("kes").toLowerCase();
+    if(cells.slice(head.length).some(c=>c.trim())){bad("liiga palju veerge. Kui tekstis on semikoolon, pane tekst jutumärkidesse.");continue;}
+    if(!/^[1-9]\d?$/.test(level)){bad("tase peab olema täisarv 1–99.");continue;}
+    if(!text){bad("tegevus on tühi.");continue;}
+    if(time&&!/^[1-9]\d{0,3}$/.test(time)){bad("aeg peab olema sekundid täisarvuna (1–9999) või tühi.");continue;}
+    if(!["koos","kordamööda"].includes(who)){bad("kes peab olema „koos“ või „kordamööda“.");continue;}
+    cards.push({level:+level,text,time:+time||0,both:who==="koos"});
+  }
+  return{cards,errors};
+}
+function decode(buf){ // Excel salvestab tavalise CSV Eesti seadetega kodeeringus windows-1257
+  try{return new TextDecoder("utf-8",{fatal:true}).decode(buf);}
+  catch{return new TextDecoder("windows-1257").decode(buf);}
+}
+
+/* ---------- Olek ---------- */
+const KEY="lahemale";
+const fresh=()=>({screen:"start",names:["",""],file:"",cards:[],errors:[],levels:[],li:0,deck:[],skipped:[],card:null,up:false,turn:0,done:0,since:0,votes:[false,false],empty:false});
+let S=fresh();
+try{S=Object.assign(S,JSON.parse(sessionStorage.getItem(KEY)));}catch{}
+const save=()=>{try{sessionStorage.setItem(KEY,JSON.stringify(S));}catch{}};
+const app=document.getElementById("app");
+const esc=s=>String(s).replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const name=i=>S.names[i].trim()||`Mängija ${i+1}`;
+const plural=(n,one,many)=>`${n} ${n===1?one:many}`;
+const clock=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`;
+const heat=i=>S.levels.length>1?i/(S.levels.length-1):0;
+
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+function fillDeck(){
+  S.deck=shuffle(S.cards.map((c,i)=>i).filter(i=>S.cards[i].level===S.levels[S.li]&&!S.skipped.includes(i)));
+}
+function enter(li){S.li=li;S.since=0;S.empty=false;fillDeck();draw();}
+function draw(){
+  S.up=false;S.card=null;
+  if(S.deck.length){S.card=S.deck.pop();S.screen="play";}
+  else{S.empty=true;if(S.li<S.levels.length-1)offer();else S.screen="end";}
+}
+function offer(){S.votes=[false,false];S.screen="offer";}
+
+/* ---------- Taimer ---------- */
+let tick=null,left=0,audio=null;
+function stopTimer(){clearInterval(tick);tick=null;left=0;}
+function toggleTimer(btn,total){
+  if(tick){clearInterval(tick);tick=null;btn.textContent=`Jätka ${clock(left)}`;return;}
+  try{audio=audio||new AudioContext();audio.resume();}catch{}
+  const end=Date.now()+(left||total)*1000;
+  const show=()=>{
+    left=Math.max(0,Math.ceil((end-Date.now())/1000));
+    btn.textContent=left?`Peata ${clock(left)}`:"Aeg täis. Uuesti?";
+    if(!left){stopTimer();chime();}
+  };
+  tick=setInterval(show,200);show();
+}
+function chime(){
+  try{navigator.vibrate&&navigator.vibrate(300);}catch{}
+  try{
+    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
+    o.frequency.value=440;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+1.6);
+    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.6);
+  }catch{}
+}
+
+/* ---------- Vaated ---------- */
+function rings(li,w,h){ // kaks ringide süsteemi, mis tasemete kaupa lähenevad
+  const d=(1-heat(li))*Math.min(w,h)*.3+5;
+  const g=s=>`<g data-s="${s}" style="transform:translate(${s*d*.55}px,${s*d}px)">${Array.from({length:24},(_,i)=>`<circle cx="${w/2}" cy="${h/2}" r="${6+i*10}"/>`).join("")}</g>`;
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${g(-1)}${g(1)}</svg>`;
+}
+const views={
+  start(){
+    const n=S.cards.length;
+    const report=S.file?`<div class="report" role="status"><strong>${esc(S.file)}</strong><br>${n?`${plural(n,"kaart","kaarti")}, ${plural(S.levels.length,"tase","taset")}`:"Ühtegi kaarti ei saanud lugeda."}${S.errors.length?`<br>Vigu: ${S.errors.length}. Vigaseid ridu mängus ei kasutata.<ul>${S.errors.map(e=>`<li>${esc(e)}</li>`).join("")}</ul>`:""}</div>`:"";
+    return `<div class="grow stack mid"><h1>Lähemale</h1><p class="muted">Kaardimäng kahele täiskasvanule. Laadi oma kaardid ja tõmmake neid kordamööda.</p></div>
+    <div class="row">${[0,1].map(i=>`<label class="f">${i+1}. mängija<input data-name="${i}" maxlength="24" autocomplete="off" value="${esc(S.names[i])}"></label>`).join("")}</div>
+    <div class="stack"><label class="file ${n?"line":""}">${n?"Vali teine CSV-fail":"Vali CSV-fail"}<input type="file" id="file" accept=".csv,text/csv,text/plain"></label>${report}
+    ${n?`<button data-do="begin">Alusta mängu</button>`:""}</div>
+    <details><summary>Faili vorming</summary><pre>${esc(SAMPLE.split("\n").slice(0,4).join("\n"))}</pre><p class="muted" style="margin:10px 0">Aeg on sekundites ja võib olla tühi. Fail jääb sinu seadmesse.</p><button class="line" data-do="sample">Laadi näidisfail alla</button></details>`;
+  },
+  play(){
+    const c=S.cards[S.card],last=S.li===S.levels.length-1;
+    return `<div class="bar"><strong>Tase ${S.levels[S.li]}</strong><button class="bare" data-do="pause">Paus</button></div>
+    <div class="scene"><div class="card ${S.up?"up":""}" ${S.up?"":`role="button" tabindex="0" data-do="flip" aria-label="Pööra kaart"`}>
+      <div class="side back" ${S.up?"inert":""}>${rings(S.li,320,460)}<span>${c.both?"Koos":esc(name(S.turn))}: pööra kaart</span></div>
+      <div class="side front" ${S.up?"":"inert"}><span class="who">${c.both?"Koos":esc(name(S.turn))}</span><p>${S.up?esc(c.text):""}</p>${c.time?`<button class="timer" data-do="timer">Käivita ${clock(c.time)}</button>`:""}</div>
+    </div></div>
+    <div class="row"><button class="line" data-do="skip">Jäta vahele</button><button data-do="done" ${S.up?"":"disabled"}>Tehtud</button></div>
+    ${last?"":`<button class="bare" data-do="offer">Järgmine tase</button>`}`;
+  },
+  offer(){
+    return `<div class="grow stack mid"><div class="rings">${rings(S.li,320,260)}</div><h2>Kas liigute tasemele ${S.levels[S.li+1]}?</h2>
+    <p class="muted">${S.empty?"Selle taseme kaardid on läbi. ":""}Edasi saab siis, kui mõlemad vajutavad oma nime.</p></div>
+    <div class="row">${[0,1].map(i=>`<button class="${S.votes[i]?"yes":"line"}" aria-pressed="${S.votes[i]}" data-do="vote" data-i="${i}">${esc(name(i))}</button>`).join("")}</div>
+    <button class="bare" data-do="stay">${S.empty&&!remaining()?"Lõpetame siin":"Jääme sellele tasemele"}</button>`;
+  },
+  pause(){
+    return `<div class="grow stack mid"><h2>Paus</h2><p class="muted">Võtke aega. Jätkata ei pea.</p></div><div class="stack"><button data-do="resume">Jätka</button>
+    ${S.li?`<button class="line" data-do="down">Tagasi tasemele ${S.levels[S.li-1]}</button>`:""}<button class="line" data-do="finish">Lõpeta mäng</button></div>`;
+  },
+  end(){
+    return `<div class="grow stack mid"><div class="rings">${rings(S.li,320,260)}</div><h2>Mäng on läbi</h2><p class="muted">Tegite koos ${plural(S.done,"kaardi","kaarti")}.</p></div>
+    <div class="stack"><button data-do="begin">Mängi uuesti</button><button class="line" data-do="reset">Kustuta kaardid ja nimed</button></div>`;
+  }
+};
+const remaining=()=>S.cards.some((c,i)=>c.level===S.levels[S.li]&&!S.skipped.includes(i));
+
+function paint(li=S.li){
+  const p=PALETTES[S.screen==="start"?0:Math.round(heat(li)*(PALETTES.length-1))],r=document.documentElement.style;
+  r.setProperty("--page",p[0]);r.setProperty("--card",p[1]);r.setProperty("--ink",p[2]);
+}
+function render(){save();paint();app.innerHTML=views[S.screen]();}
+
+/* ---------- Tegevused ---------- */
+const acts={
+  begin(){S.skipped=[];S.done=0;S.turn=Math.random()<.5?0:1;enter(0);},
+  sample(){
+    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\uFEFF"+SAMPLE],{type:"text/csv"}));
+    a.download="naidis.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);return false;
+  },
+  flip(){
+    S.up=true;save();
+    const old=app.querySelector(".card");render();
+    const now=app.querySelector(".card");
+    if(old){now.classList.remove("up");now.getBoundingClientRect();now.classList.add("up");}
+    app.querySelector('[data-do="done"]').focus({preventScroll:true});return false;
+  },
+  timer(b){toggleTimer(b,S.cards[S.card].time);return false;},
+  skip(){S.skipped.push(S.card);draw();},
+  done(){
+    if(!S.cards[S.card].both)S.turn=1-S.turn;
+    S.done++;S.since++;
+    if(S.since>=OFFER_AFTER&&S.li<S.levels.length-1){S.since=0;S.card=null;S.empty=!S.deck.length;offer();}
+    else draw();
+  },
+  offer(){if(S.card!==null){S.deck.push(S.card);S.card=null;}S.empty=false;offer();},
+  vote(b){
+    const i=+b.dataset.i;S.votes[i]=!S.votes[i];render();
+    if(S.votes.every(Boolean)){
+      app.querySelectorAll("button").forEach(x=>x.disabled=true);
+      const next=S.li+1,d=(1-heat(next))*260*.3+5;
+      app.getBoundingClientRect();paint(next);
+      app.querySelectorAll("g[data-s]").forEach(g=>{const s=+g.dataset.s;g.style.transform=`translate(${s*d*.55}px,${s*d}px)`;});
+      setTimeout(()=>{enter(next);render();},1700);
+    }else app.querySelector(`[data-i="${i}"]`).focus();
+    return false;
+  },
+  stay(){
+    if(S.empty&&!remaining()){S.screen="end";return;}
+    if(!S.deck.length)fillDeck();
+    S.since=0;S.empty=false;draw();
+  },
+  pause(){S.screen="pause";},
+  resume(){S.screen="play";},
+  down(){enter(S.li-1);},
+  finish(){S.screen="end";},
+  reset(){S=fresh();try{sessionStorage.removeItem(KEY);}catch{}}
+};
+app.addEventListener("click",e=>{
+  const b=e.target.closest("[data-do]");if(!b||b.disabled)return;
+  if(b.dataset.do!=="timer")stopTimer();
+  if(acts[b.dataset.do](b)!==false)render();
+});
+app.addEventListener("keydown",e=>{
+  if((e.key==="Enter"||e.key===" ")&&e.target.dataset.do==="flip"){e.preventDefault();e.target.click();}
+});
+app.addEventListener("input",e=>{if(e.target.dataset.name){S.names[+e.target.dataset.name]=e.target.value;save();}});
+app.addEventListener("change",async e=>{
+  const f=e.target.id==="file"&&e.target.files[0];if(!f)return;
+  const r=parseCards(decode(await f.arrayBuffer()));
+  S.file=f.name;S.cards=r.cards;S.errors=r.errors;
+  S.levels=[...new Set(r.cards.map(c=>c.level))].sort((a,b)=>a-b);
+  render();
+});
+if(S.screen==="offer")S.votes=[false,false];
+render();
+</script>
+</body>
+</html>

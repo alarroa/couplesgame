@@ -1,0 +1,3 @@
+# Isiklikud kaardifailid jäävad repost välja
+*.csv
+!naidis.csv
