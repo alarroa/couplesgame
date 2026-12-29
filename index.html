@@ -166,8 +166,12 @@ function draw(){
 function offer(){clearTimer();S.votes=[false,false];S.screen="offer";}
 
 /* ---------- Taimer ---------- */
-let tick=null,left=0,audio=null; // left: järelejäänud millisekundid, 0 = käivitamata
-function haltTimer(){clearInterval(tick);tick=null;}
+let tick=null,left=0,audio=null,lock=null; // left: järelejäänud millisekundid, 0 = käivitamata
+function haltTimer(){clearInterval(tick);tick=null;if(lock){lock.release().catch(()=>{});lock=null;}}
+async function keepAwake(){ // ekraan ei tohi taimeri ajal lukustuda, muidu jääks heli tulemata
+  try{const l=await navigator.wakeLock.request("screen");if(tick&&!lock)lock=l;else l.release();}catch{}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&tick){lock=null;keepAwake();}});
 function clearTimer(){haltTimer();left=0;}
 function hourglass(){
   return `<button class="timer" data-do="timer"><svg viewBox="0 0 120 180" aria-hidden="true">
@@ -176,12 +180,35 @@ function hourglass(){
     <path class="cap" d="M16 10H104M16 170H104"/></svg><b></b><small></small></button>`;
 }
 const GLASS="M23 12C23 58 56 72 57 90C56 108 23 122 23 168H97C97 122 64 108 63 90C64 72 97 58 97 12Z";
+/* Liiva hulk arvutatakse klaasi kuju järgi: all on alati sama palju liiva, kui ülevalt on ära voolanud. */
+const HALF=37,NECK=90,FLOOR=168,FULL=20; // klaasi poollaius, kaela ja põhja kõrgus, liiva algtase
+const WALL=(()=>{ // WALL[x]: kui kaugel kaelast on klaasi sein keskteljest x ühiku kaugusel
+  const pts=[];
+  for(let i=0;i<=400;i++){const t=i/400,u=1-t;pts.push([3*u*u*u+3*u*u*t*4+3*u*t*t*HALF+t*t*t*HALF,3*u*u*t*18+3*u*t*t*32+t*t*t*78]);}
+  return Array.from({length:HALF+1},(_,x)=>pts.find(p=>p[0]>=x-1e-6)[1]);
+})();
+const slope=x=>Math.sqrt((x/HALF)**2+.015);
+const topY=(level,dip)=>x=>level-dip*slope(x);                 // keskel lohk
+const lowY=level=>x=>Math.min(FLOOR,level+15*slope(x));         // keskel kuhik
+const sum=h=>WALL.reduce((a,_,x)=>a+h(x)*(x?2:1),0);
+const topArea=y=>sum(x=>Math.max(0,NECK-WALL[x]-y(x)));
+const lowArea=y=>sum(x=>FLOOR-Math.max(y(x),NECK+WALL[x]));
+const SAND=topArea(topY(FULL,0));
+function solve(area,target,a,b){ // pindala kahaneb taseme y kasvades
+  for(let i=0;i<24;i++){const m=(a+b)/2;if(area(m)>target)a=m;else b=m;}
+  return (a+b)/2;
+}
+function surface(y,bottom){
+  let d="";for(let x=-HALF;x<=HALF;x++)d+=`${d?"L":"M"}${60+x} ${y(Math.abs(x)).toFixed(2)}`;
+  return d+`V${bottom}H${60-HALF}Z`;
+}
 function setGlass(b,part,secs,state){ // part: kui suur osa liivast on alla voolanud (0–1)
-  const y=90-60*Math.sqrt(1-part),dip=Math.min(9,part*60)*Math.sqrt(1-part);
-  const h=78*(1-Math.sqrt(1-.6*part)),peak=22*Math.min(1,part*3),low=168-h;
-  b.querySelector(".top").setAttribute("d",part<1?`M0 ${y}Q60 ${y+dip*2} 120 ${y}V90H0Z`:"");
-  b.querySelector(".low").setAttribute("d",part>0?`M0 ${low+peak/2}Q60 ${low-peak} 120 ${low+peak/2}V170H0Z`:"");
-  b.querySelector(".stream").setAttribute("y2",low-peak/4);
+  const dip=12*Math.min(1,part*10);
+  const top=topY(solve(l=>topArea(topY(l,dip)),SAND*(1-part),0,NECK+20),dip);
+  const low=lowY(solve(l=>lowArea(lowY(l)),SAND*part,NECK-20,FLOOR));
+  b.querySelector(".top").setAttribute("d",part<1?surface(top,NECK):"");
+  b.querySelector(".low").setAttribute("d",part>0?surface(low,FLOOR+2):"");
+  b.querySelector(".stream").setAttribute("y2",low(0)+1);
   b.classList.toggle("run",state==="run");
   b.querySelector("b").textContent=clock(secs);
   b.querySelector("small").textContent={idle:"Puuduta, et alustada",run:"Puuduta, et peatada",hold:"Peatatud. Puuduta, et jätkata",over:"Aeg täis. Puuduta, et korrata"}[state];
@@ -208,15 +235,22 @@ function runTimer(b,total){
     if(left)setGlass(b,1-left/(total*1000),Math.ceil(left/1000),"run");
     else{clearTimer();setGlass(b,1,0,"over");chime();}
   };
-  tick=setInterval(show,50);show();
+  tick=setInterval(show,50);show();keepAwake();
 }
 function chime(){
-  try{navigator.vibrate&&navigator.vibrate(300);}catch{}
-  try{
-    const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;
-    o.frequency.value=440;g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+1.6);
-    o.connect(g).connect(audio.destination);o.start(t);o.stop(t+1.6);
-  }catch{}
+  try{navigator.vibrate&&navigator.vibrate([250,150,250,150,400]);}catch{}
+  try{audio.resume().then(()=>bells(audio)).catch(()=>{});}catch{}
+}
+function bells(ctx){ // kolm kellalööki, iga järgmine kõrgem
+  [659,880,1319].forEach((f,k)=>{
+    const t=ctx.currentTime+.05+k*.45;
+    [[1,.4,2],[2,.16,1.2],[2.76,.1,.7]].forEach(([mul,vol,len])=>{ // põhitoon ja kella ülemtoonid
+      const o=ctx.createOscillator(),g=ctx.createGain();
+      o.frequency.value=f*mul;
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+len);
+      o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+len);
+    });
+  });
 }
 
 /* ---------- Vaated ---------- */
