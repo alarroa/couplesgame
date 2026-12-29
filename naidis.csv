@@ -1,6 +1,8 @@
-﻿tase;tegevus;aeg;kes
-1;Räägi oma lemmikmälestusest teist kahest.;;kordamööda
-1;Tee partnerile kompliment, mida sa pole varem öelnud.;;kordamööda
-2;Hoidke teineteisel käest ja vaadake silma.;30;koos
-2;Tantsige ühe loo ajal koos.;180;koos
-3;Kallistage, kuni hingate ühes rütmis.;60;koos
+﻿tase;tegevus;aeg;kes;sugu
+1;Räägi oma lemmikmälestusest teist kahest.;;kordamööda;
+1;Õpeta partnerile üks tantsusamm.;60;kordamööda;N
+1;Näita partnerile oma lemmikfotot temast.;;kordamööda;M
+2;Tantsige ühe loo ajal koos.;180;koos;
+2;Kirjelda, milline oleks teie ideaalne puhkusepäev.;;kordamööda;N
+2;Laula partnerile üks salm tema lemmiklaulust.;;kordamööda;M
+3;Kallistage, kuni hingate ühes rütmis.;60;koos;
